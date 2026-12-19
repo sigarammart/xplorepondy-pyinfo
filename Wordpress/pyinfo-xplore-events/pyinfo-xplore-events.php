@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pyinfo.in – Xplore Pondy Events
  * Description: Displays upcoming events from Xplore Pondy on pyinfo.in using the public Xplore Pondy Events REST API.
- * Version: 1.3.0
+ * Version: 1.4.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Sigaram Creations
@@ -13,12 +13,13 @@
 defined( 'ABSPATH' ) || exit;
 
 final class PYINFO_Xplore_Events {
-	const VERSION      = '1.3.0';
+	const VERSION      = '1.4.0';
 	const OPTION       = 'pyinfo_xplore_events_settings';
 	const CACHE_PREFIX = 'pyinfo_xpev_';
 	const LAST_GOOD    = 'pyinfo_xpev_last_good_events';
 
 	public function __construct() {
+		$this->migrate_legacy_api_url();
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_post_pyinfo_xpev_test_api', array( $this, 'test_api' ) );
@@ -28,12 +29,26 @@ final class PYINFO_Xplore_Events {
 
 	public function defaults() {
 		return array(
-			'api_url'       => 'https://app.xplorepondy.com/wp-json/xplore/v1/events',
+			'api_url'       => 'https://xplorepondy.com/wp-json/xplore/v1/events',
 			'cache_minutes' => 5,
 			'show_category' => 1,
 			'show_excerpt'  => 1,
 			'button_label'  => 'View event',
 		);
+	}
+
+	/**
+	 * Move installations using the old PWA-host API URL to the WordPress backend.
+	 * Only the exact former default is migrated; custom API URLs are preserved.
+	 */
+	private function migrate_legacy_api_url() {
+		$stored = get_option( self::OPTION, array() );
+		$old_url = 'https://app.xplorepondy.com/wp-json/xplore/v1/events';
+		$new_url = 'https://xplorepondy.com/wp-json/xplore/v1/events';
+		if ( is_array( $stored ) && isset( $stored['api_url'] ) && untrailingslashit( $stored['api_url'] ) === $old_url ) {
+			$stored['api_url'] = $new_url;
+			update_option( self::OPTION, $stored, false );
+		}
 	}
 
 	private function settings() {
@@ -80,7 +95,7 @@ final class PYINFO_Xplore_Events {
 			<form method="post" action="options.php">
 				<?php settings_fields( 'pyinfo_xplore_events_group' ); ?>
 				<table class="form-table" role="presentation">
-					<tr><th scope="row"><label for="pyinfo-xpev-api">Events API URL</label></th><td><input id="pyinfo-xpev-api" class="regular-text" type="url" name="<?php echo esc_attr( self::OPTION ); ?>[api_url]" value="<?php echo esc_attr( $s['api_url'] ); ?>" required><p class="description">Default: https://app.xplorepondy.com/wp-json/xplore/v1/events</p></td></tr>
+					<tr><th scope="row"><label for="pyinfo-xpev-api">Events API URL</label></th><td><input id="pyinfo-xpev-api" class="regular-text" type="url" name="<?php echo esc_attr( self::OPTION ); ?>[api_url]" value="<?php echo esc_attr( $s['api_url'] ); ?>" required><p class="description">Default: https://xplorepondy.com/wp-json/xplore/v1/events</p></td></tr>
 					<tr><th scope="row"><label for="pyinfo-xpev-cache">Cache duration</label></th><td><input id="pyinfo-xpev-cache" type="number" min="1" max="120" name="<?php echo esc_attr( self::OPTION ); ?>[cache_minutes]" value="<?php echo esc_attr( $s['cache_minutes'] ); ?>"> minutes</td></tr>
 					<tr><th scope="row">Card details</th><td><label><input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[show_category]" value="1" <?php checked( $s['show_category'], 1 ); ?>> Show event category</label><br><label><input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[show_excerpt]" value="1" <?php checked( $s['show_excerpt'], 1 ); ?>> Show short description</label></td></tr>
 					<tr><th scope="row"><label for="pyinfo-xpev-button">Button label</label></th><td><input id="pyinfo-xpev-button" type="text" name="<?php echo esc_attr( self::OPTION ); ?>[button_label]" value="<?php echo esc_attr( $s['button_label'] ); ?>"></td></tr>
