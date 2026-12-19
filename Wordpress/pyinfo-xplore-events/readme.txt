@@ -1,15 +1,16 @@
 pyinfo.in – Xplore Pondy Events
-Version: 1.0.0
+Version: 1.1.0
 
 PURPOSE
 Displays published/upcoming events from app.xplorepondy.com on pyinfo.in. Events remain managed on Xplore Pondy; pyinfo.in only fetches and displays them.
 
 INSTALLATION
 1. In pyinfo.in WordPress Admin, open Plugins > Add New Plugin > Upload Plugin.
-2. Upload pyinfo-xplore-events.zip and activate it.
+2. Upload pyinfo-xplore-events.zip and activate it (or replace the existing plugin files with this release).
 3. Open Settings > Xplore Pondy Events.
 4. Confirm the API URL is https://app.xplorepondy.com/wp-json/xplore/v1/events.
-5. Add a shortcode to a page, post, or Elementor Shortcode widget.
+5. Save settings, then use "Test API connection" on the same settings page.
+6. Add a shortcode to a page, post, or Elementor Shortcode widget.
 
 SHORTCODES
 [xplore_pondy_events]
@@ -24,9 +25,16 @@ layout: grid (default) or carousel
 title: optional heading
 empty_message: optional message when no events are returned
 
+VERSION 1.1.0
+- Adds an administrator-only API connection test with HTTP, transport, and JSON diagnostics.
+- Increases API request timeout to 20 seconds and limits the response body size.
+- Uses a 5-minute default cache (configurable in Settings).
+- Preserves the last successful event feed and serves it during temporary API failures.
+- Supports category labels returned in the categories array.
+- Shows detailed errors to administrators and a generic message to public visitors.
+- Validates the configured API URL as HTTPS.
+
 NOTES
 - The plugin requests the public Xplore Pondy endpoint /wp-json/xplore/v1/events with upcoming=true.
-- Results are cached using a WordPress transient. Default cache duration is 10 minutes and can be changed in Settings.
 - Event cards link to the original event page on app.xplorepondy.com. Ticketing remains on Xplore Pondy.
 - This plugin does not copy events into pyinfo.in or create duplicate event posts.
-- If the API response field names differ from the supported aliases, the card may omit a field; check the live API response before production rollout.
