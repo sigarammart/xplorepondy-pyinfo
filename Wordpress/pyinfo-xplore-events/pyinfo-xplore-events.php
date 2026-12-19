@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pyinfo.in – Xplore Pondy Events
  * Description: Displays upcoming events from Xplore Pondy on pyinfo.in using the public Xplore Pondy Events REST API.
- * Version: 1.1.1
+ * Version: 1.2.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Sigaram Creations
@@ -13,7 +13,7 @@
 defined( 'ABSPATH' ) || exit;
 
 final class PYINFO_Xplore_Events {
-	const VERSION      = '1.1.1';
+	const VERSION      = '1.2.0';
 	const OPTION       = 'pyinfo_xplore_events_settings';
 	const CACHE_PREFIX = 'pyinfo_xpev_';
 	const LAST_GOOD    = 'pyinfo_xpev_last_good_events';
@@ -134,17 +134,36 @@ final class PYINFO_Xplore_Events {
 		$query = array( 'per_page' => min( 50, max( 1, absint( $limit ) ) ), 'page' => 1, 'upcoming' => 'true' );
 		if ( 'all' !== $category && absint( $category ) ) { $query['category'] = absint( $category ); }
 
-		$response = wp_remote_get( add_query_arg( $query, $api ), array(
+		$request_args = array(
 			'timeout'             => 20,
 			'redirection'         => 3,
-			'headers'             => array( 'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' ),
-			'user-agent'          => 'Mozilla/5.0 (compatible; pyinfo.in Xplore Pondy Events/' . self::VERSION . '; +https://pyinfo.in/)',
+			'headers'             => array( 'Accept' => 'application/json, text/html;q=0.9, */*;q=0.8' ),
+			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
 			'limit_response_size' => 2 * MB_IN_BYTES,
-		) );
+		);
+		$response = wp_remote_get( add_query_arg( $query, $api ), $request_args );
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error( 'pyinfo_xpev_transport', 'Could not reach Xplore Pondy API: ' . $response->get_error_message() );
 		}
 		$http_code = (int) wp_remote_retrieve_response_code( $response );
+
+		// Some hosting/WAF configurations reject the /wp-json/ path. Retry the
+		// same public route through WordPress' rest_route query-string endpoint.
+		if ( 406 === $http_code ) {
+			$parts = wp_parse_url( $api );
+			if ( ! empty( $parts['scheme'] ) && ! empty( $parts['host'] ) ) {
+				$origin = $parts['scheme'] . '://' . $parts['host'] . ( empty( $parts['port'] ) ? '' : ':' . absint( $parts['port'] ) ) . '/';
+				$fallback_url = add_query_arg( array_merge( array( 'rest_route' => '/xplore/v1/events' ), $query ), $origin );
+				$fallback_response = wp_remote_get( $fallback_url, $request_args );
+				if ( ! is_wp_error( $fallback_response ) ) {
+					$response = $fallback_response;
+					$http_code = (int) wp_remote_retrieve_response_code( $response );
+				}
+			}
+		}
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'pyinfo_xpev_transport', 'Could not reach Xplore Pondy API: ' . $response->get_error_message() );
+		}
 		$body = wp_remote_retrieve_body( $response );
 		if ( 200 !== $http_code ) {
 			$detail = wp_strip_all_tags( substr( (string) $body, 0, 500 ) );
