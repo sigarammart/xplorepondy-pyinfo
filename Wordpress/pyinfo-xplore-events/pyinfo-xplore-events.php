@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pyinfo.in – Xplore Pondy Events
  * Description: Displays upcoming events from Xplore Pondy on pyinfo.in using the public Xplore Pondy Events REST API.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Sigaram Creations
@@ -13,7 +13,7 @@
 defined( 'ABSPATH' ) || exit;
 
 final class PYINFO_Xplore_Events {
-	const VERSION      = '1.1.0';
+	const VERSION      = '1.1.1';
 	const OPTION       = 'pyinfo_xplore_events_settings';
 	const CACHE_PREFIX = 'pyinfo_xpev_';
 	const LAST_GOOD    = 'pyinfo_xpev_last_good_events';
@@ -137,8 +137,8 @@ final class PYINFO_Xplore_Events {
 		$response = wp_remote_get( add_query_arg( $query, $api ), array(
 			'timeout'             => 20,
 			'redirection'         => 3,
-			'headers'             => array( 'Accept' => 'application/json' ),
-			'user-agent'          => 'pyinfo.in Xplore Pondy Events/' . self::VERSION,
+			'headers'             => array( 'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' ),
+			'user-agent'          => 'Mozilla/5.0 (compatible; pyinfo.in Xplore Pondy Events/' . self::VERSION . '; +https://pyinfo.in/)',
 			'limit_response_size' => 2 * MB_IN_BYTES,
 		) );
 		if ( is_wp_error( $response ) ) {
