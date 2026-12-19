@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pyinfo.in – Xplore Pondy Events
  * Description: Displays upcoming events from Xplore Pondy on pyinfo.in using the public Xplore Pondy Events REST API.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Sigaram Creations
@@ -13,7 +13,7 @@
 defined( 'ABSPATH' ) || exit;
 
 final class PYINFO_Xplore_Events {
-	const VERSION      = '1.2.0';
+	const VERSION      = '1.3.0';
 	const OPTION       = 'pyinfo_xplore_events_settings';
 	const CACHE_PREFIX = 'pyinfo_xpev_';
 	const LAST_GOOD    = 'pyinfo_xpev_last_good_events';
@@ -141,11 +141,13 @@ final class PYINFO_Xplore_Events {
 			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
 			'limit_response_size' => 2 * MB_IN_BYTES,
 		);
-		$response = wp_remote_get( add_query_arg( $query, $api ), $request_args );
+		$primary_url = add_query_arg( $query, $api );
+		$response = wp_remote_get( $primary_url, $request_args );
 		if ( is_wp_error( $response ) ) {
-			return new WP_Error( 'pyinfo_xpev_transport', 'Could not reach Xplore Pondy API: ' . $response->get_error_message() );
+			return new WP_Error( 'pyinfo_xpev_transport', 'Primary API request failed (' . $primary_url . '): ' . $response->get_error_message() );
 		}
 		$http_code = (int) wp_remote_retrieve_response_code( $response );
+		$attempt_diagnostics = array( $this->response_diagnostic( 'REST path', $primary_url, $response ) );
 
 		// Some hosting/WAF configurations reject the /wp-json/ path. Retry the
 		// same public route through WordPress' rest_route query-string endpoint.
@@ -155,19 +157,23 @@ final class PYINFO_Xplore_Events {
 				$origin = $parts['scheme'] . '://' . $parts['host'] . ( empty( $parts['port'] ) ? '' : ':' . absint( $parts['port'] ) ) . '/';
 				$fallback_url = add_query_arg( array_merge( array( 'rest_route' => '/xplore/v1/events' ), $query ), $origin );
 				$fallback_response = wp_remote_get( $fallback_url, $request_args );
-				if ( ! is_wp_error( $fallback_response ) ) {
+				if ( is_wp_error( $fallback_response ) ) {
+					$attempt_diagnostics[] = 'rest_route fallback transport error: ' . $fallback_response->get_error_message();
+				} else {
+					$attempt_diagnostics[] = $this->response_diagnostic( 'rest_route fallback', $fallback_url, $fallback_response );
 					$response = $fallback_response;
 					$http_code = (int) wp_remote_retrieve_response_code( $response );
 				}
 			}
 		}
-		if ( is_wp_error( $response ) ) {
-			return new WP_Error( 'pyinfo_xpev_transport', 'Could not reach Xplore Pondy API: ' . $response->get_error_message() );
-		}
 		$body = wp_remote_retrieve_body( $response );
 		if ( 200 !== $http_code ) {
-			$detail = wp_strip_all_tags( substr( (string) $body, 0, 500 ) );
-			return new WP_Error( 'pyinfo_xpev_http_' . $http_code, sprintf( 'Xplore Pondy API returned HTTP %d. Response: %s', $http_code, $detail ? $detail : '(empty response)' ) );
+			$detail = wp_strip_all_tags( substr( (string) $body, 0, 800 ) );
+			$diagnostic = implode( ' || ', $attempt_diagnostics );
+			return new WP_Error(
+				'pyinfo_xpev_http_' . $http_code,
+				sprintf( 'Xplore Pondy API request failed. Final HTTP status: %d. Attempts: %s. Final response body: %s', $http_code, $diagnostic, $detail ? $detail : '(empty response)' )
+			);
 		}
 		$data = json_decode( $body, true );
 		if ( JSON_ERROR_NONE !== json_last_error() || ! is_array( $data ) ) {
@@ -180,6 +186,26 @@ final class PYINFO_Xplore_Events {
 		if ( ! is_array( $items ) ) { return new WP_Error( 'pyinfo_xpev_bad_shape', 'The Xplore Pondy API response did not contain an events array.' ); }
 		$items = array_values( array_filter( $items, 'is_array' ) );
 		return $items;
+	}
+
+
+	/**
+	 * Build a concise diagnostic for an upstream HTTP response.
+	 */
+	private function response_diagnostic( $label, $url, $response ) {
+		$headers = wp_remote_retrieve_headers( $response );
+		$content_type = isset( $headers['content-type'] ) ? (string) $headers['content-type'] : '(not supplied)';
+		$server = isset( $headers['server'] ) ? (string) $headers['server'] : '(not supplied)';
+		$via = isset( $headers['via'] ) ? (string) $headers['via'] : '(not supplied)';
+		return sprintf(
+			'%s: HTTP %d; URL %s; Content-Type %s; Server %s; Via %s',
+			sanitize_text_field( $label ),
+			(int) wp_remote_retrieve_response_code( $response ),
+			esc_url_raw( $url ),
+			sanitize_text_field( $content_type ),
+			sanitize_text_field( $server ),
+			sanitize_text_field( $via )
+		);
 	}
 
 	private function fetch_events( $args ) {
