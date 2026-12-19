@@ -1,5 +1,5 @@
 pyinfo.in – Xplore Pondy Events
-Version: 1.1.0
+Version: 1.1.1
 
 PURPOSE
 Displays published/upcoming events from app.xplorepondy.com on pyinfo.in. Events remain managed on Xplore Pondy; pyinfo.in only fetches and displays them.
@@ -25,7 +25,7 @@ layout: grid (default) or carousel
 title: optional heading
 empty_message: optional message when no events are returned
 
-VERSION 1.1.0
+VERSION 1.1.1
 - Adds an administrator-only API connection test with HTTP, transport, and JSON diagnostics.
 - Increases API request timeout to 20 seconds and limits the response body size.
 - Uses a 5-minute default cache (configurable in Settings).
@@ -38,3 +38,6 @@ NOTES
 - The plugin requests the public Xplore Pondy endpoint /wp-json/xplore/v1/events with upcoming=true.
 - Event cards link to the original event page on app.xplorepondy.com. Ticketing remains on Xplore Pondy.
 - This plugin does not copy events into pyinfo.in or create duplicate event posts.
+
+REQUEST HEADER NOTE
+- The API request uses browser-style Accept and User-Agent headers to accommodate upstream request filters that reject non-HTML client requests. The response is still parsed as JSON.
