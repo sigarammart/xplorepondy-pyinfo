@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pyinfo.in – Xplore Pondy Events
  * Description: Displays upcoming events from Xplore Pondy on pyinfo.in using the public Xplore Pondy Events REST API.
- * Version: 1.4.0
+ * Version: 1.5.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Sigaram Creations
@@ -13,7 +13,7 @@
 defined( 'ABSPATH' ) || exit;
 
 final class PYINFO_Xplore_Events {
-	const VERSION      = '1.4.0';
+	const VERSION      = '1.5.0';
 	const OPTION       = 'pyinfo_xplore_events_settings';
 	const CACHE_PREFIX = 'pyinfo_xpev_';
 	const LAST_GOOD    = 'pyinfo_xpev_last_good_events';
@@ -271,6 +271,77 @@ final class PYINFO_Xplore_Events {
 		return sanitize_text_field( wp_strip_all_tags( (string) $category ) );
 	}
 
+
+	private function archive_term_names( $terms ) {
+		$names = array();
+		if ( ! is_array( $terms ) ) return $names;
+		foreach ( $terms as $term ) {
+			$name = is_array( $term ) ? ( $term['name'] ?? $term['label'] ?? '' ) : $term;
+			if ( is_string( $name ) && '' !== trim( $name ) ) $names[] = sanitize_text_field( $name );
+		}
+		return array_values( array_unique( $names ) );
+	}
+
+	private function archive_starting_price( $item ) {
+		$prices = array();
+		$tickets = isset( $item['ticket_types'] ) && is_array( $item['ticket_types'] ) ? $item['ticket_types'] : array();
+		foreach ( $tickets as $ticket ) {
+			if ( ! is_array( $ticket ) ) continue;
+			foreach ( array( 'price', 'ticket_price', 'amount', 'regular_price' ) as $key ) {
+				if ( isset( $ticket[ $key ] ) && is_numeric( $ticket[ $key ] ) && (float) $ticket[ $key ] > 0 ) {
+					$prices[] = (float) $ticket[ $key ];
+					break;
+				}
+			}
+		}
+		return $prices ? 'Tickets from ₹' . number_format_i18n( min( $prices ), 0 ) : '';
+	}
+
+	private function render_archive_card( $item, $settings ) {
+		$title = $this->field( $item, array( 'title', 'name' ), 'Event' );
+		$title = wp_strip_all_tags( html_entity_decode( (string) $title, ENT_QUOTES, 'UTF-8' ) );
+		$url = $this->field( $item, array( 'url', 'link', 'permalink' ) );
+		if ( ! $url && ! empty( $item['slug'] ) ) $url = 'https://app.xplorepondy.com/events/' . rawurlencode( $item['slug'] ) . '/';
+		$url = esc_url( $url );
+		if ( ! $url ) return '';
+		$image = $this->image_url( $item );
+		$start = $this->field( $item, array( 'start_datetime', 'start_date', 'event_date', 'date' ) );
+		$date_label = '';
+		if ( $start ) {
+			try {
+				$date = new DateTime( (string) $start, wp_timezone() );
+				$date_label = wp_date( 'D, j M, Y · g:i A', $date->getTimestamp(), wp_timezone() );
+			} catch ( Exception $e ) {}
+		}
+		$venue = sanitize_text_field( $this->field( $item, array( 'venue_name', 'venue', 'location_name' ) ) );
+		$address = sanitize_text_field( $this->field( $item, array( 'venue_address', 'address' ) ) );
+		$tags = array_merge(
+			$this->archive_term_names( $item['categories'] ?? array() ),
+			$this->archive_term_names( $item['event_types'] ?? array() )
+		);
+		$tags = array_slice( array_values( array_unique( $tags ) ), 0, 3 );
+		$price = $this->archive_starting_price( $item );
+		$excerpt = $this->field( $item, array( 'excerpt', 'description', 'summary' ) );
+		if ( is_array( $excerpt ) ) $excerpt = $excerpt['rendered'] ?? '';
+		$excerpt = wp_trim_words( wp_strip_all_tags( html_entity_decode( (string) $excerpt, ENT_QUOTES, 'UTF-8' ) ), 16 );
+		ob_start(); ?>
+		<article class="pyinfo-xpev-archive-card">
+			<a class="pyinfo-xpev-archive-poster" href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer">
+				<?php if ( $image ) : ?><img src="<?php echo esc_url( $image ); ?>" alt="<?php echo esc_attr( $title ); ?>" loading="lazy"><?php else : ?><span class="pyinfo-xpev-no-image">Event poster</span><?php endif; ?>
+			</a>
+			<div class="pyinfo-xpev-archive-info">
+				<?php if ( $tags ) : ?><div class="pyinfo-xpev-tags"><?php foreach ( $tags as $tag ) : ?><span><?php echo esc_html( $tag ); ?></span><?php endforeach; ?></div><?php endif; ?>
+				<h3><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $title ); ?></a></h3>
+				<?php if ( $excerpt && $settings['show_excerpt'] ) : ?><p class="pyinfo-xpev-archive-excerpt"><?php echo esc_html( $excerpt ); ?></p><?php endif; ?>
+				<?php if ( $venue ) : ?><p class="pyinfo-xpev-archive-meta">⌖ <?php echo esc_html( $venue ); ?></p><?php endif; ?>
+				<?php if ( $address ) : ?><p class="pyinfo-xpev-archive-meta">◇ <?php echo esc_html( $address ); ?></p><?php endif; ?>
+				<?php if ( $date_label ) : ?><p class="pyinfo-xpev-archive-meta">▦ <?php echo esc_html( $date_label ); ?></p><?php endif; ?>
+				<div class="pyinfo-xpev-archive-footer"><strong><?php echo esc_html( $price ? $price : ( ! empty( $item['booking_enabled'] ) ? 'Book tickets' : 'Event details' ) ); ?></strong><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer">View event →</a></div>
+			</div>
+		</article>
+		<?php return ob_get_clean();
+	}
+
 	private function render_card( $item, $settings ) {
 		$title = $this->field( $item, array( 'title', 'name' ), 'Event' );
 		if ( is_array( $title ) ) { $title = $this->field( $title, array( 'rendered' ), 'Event' ); }
@@ -314,7 +385,7 @@ final class PYINFO_Xplore_Events {
 	}
 
 	public function shortcode( $atts ) {
-		$atts = shortcode_atts( array( 'limit' => 8, 'columns' => 4, 'category' => 'all', 'layout' => 'grid', 'title' => '', 'empty_message' => 'No upcoming events are available right now.' ), $atts, 'xplore_pondy_events' );
+		$atts = shortcode_atts( array( 'limit' => 24, 'columns' => 3, 'category' => 'all', 'layout' => 'grid', 'title' => '', 'empty_message' => 'No upcoming events are available right now.' ), $atts, 'xplore_pondy_events' );
 		$args = array( 'limit' => min( 50, max( 1, absint( $atts['limit'] ) ) ), 'category' => sanitize_text_field( $atts['category'] ) );
 		$items = $this->fetch_events( $args );
 		if ( is_wp_error( $items ) ) {
@@ -325,14 +396,16 @@ final class PYINFO_Xplore_Events {
 		}
 		$settings = $this->settings();
 		$columns = min( 6, max( 1, absint( $atts['columns'] ) ) );
-		$layout = in_array( $atts['layout'], array( 'grid', 'carousel' ), true ) ? $atts['layout'] : 'grid';
+		$layout = in_array( $atts['layout'], array( 'grid', 'carousel', 'archive' ), true ) ? $atts['layout'] : 'grid';
 		wp_enqueue_style( 'pyinfo-xplore-events' );
 		ob_start(); ?>
 		<section class="pyinfo-xpev-wrap pyinfo-xpev-<?php echo esc_attr( $layout ); ?>" style="--pyinfo-xpev-columns:<?php echo esc_attr( $columns ); ?>">
 			<?php if ( $atts['title'] ) : ?><h2 class="pyinfo-xpev-heading"><?php echo esc_html( $atts['title'] ); ?></h2><?php endif; ?>
-			<?php if ( $items ) : ?><div class="pyinfo-xpev-list">
+			<?php if ( $items ) : ?><?php if ( 'archive' === $layout ) : ?><div class="pyinfo-xpev-archive-grid">
+				<?php foreach ( array_slice( $items, 0, $args['limit'] ) as $item ) { echo $this->render_archive_card( $item, $settings ); } ?>
+			</div><?php else : ?><div class="pyinfo-xpev-list">
 				<?php foreach ( array_slice( $items, 0, $args['limit'] ) as $item ) { echo $this->render_card( $item, $settings ); } ?>
-			</div><?php else : ?><p class="pyinfo-xpev-empty"><?php echo esc_html( $atts['empty_message'] ); ?></p><?php endif; ?>
+			</div><?php endif; ?><?php else : ?><p class="pyinfo-xpev-empty"><?php echo esc_html( $atts['empty_message'] ); ?></p><?php endif; ?>
 		</section>
 		<?php return ob_get_clean();
 	}
